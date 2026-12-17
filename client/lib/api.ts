@@ -1,5 +1,11 @@
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL || "/api").replace(/\/+$/, "");
+// Always use the same-origin "/api" proxy in production builds so a leftover
+// cross-origin NEXT_PUBLIC_API_URL cannot bypass the Next.js rewrite and break
+// first-party SameSite=Lax cookies.
+const API_URL =
+  process.env.NODE_ENV === "production"
+    ? "/api"
+    : (process.env.NEXT_PUBLIC_API_URL || "/api").replace(/\/+$/, "");
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 

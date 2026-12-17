@@ -107,7 +107,12 @@ export async function register(
     const result = await registerUser(validation.data);
 
     // Store JWT in an httpOnly cookie
+    res.setHeader("Cache-Control", "no-store");
     setAuthCookie(req, res, result.token);
+    console.info("[auth:register]", {
+      tokenGenerated: Boolean(result.token),
+      hasSetCookieHeader: Boolean(res.getHeader("set-cookie")),
+    });
 
     res.status(201).json({
       success: true,
@@ -170,7 +175,12 @@ export async function login(
     const result = await loginUser(validation.data);
 
     // Store JWT in an httpOnly cookie
+    res.setHeader("Cache-Control", "no-store");
     setAuthCookie(req, res, result.token);
+    console.info("[auth:login]", {
+      tokenGenerated: Boolean(result.token),
+      hasSetCookieHeader: Boolean(res.getHeader("set-cookie")),
+    });
 
     res.status(200).json({
       success: true,
@@ -205,7 +215,11 @@ export async function logout(
   req: Request,
   res: Response
 ): Promise<void> {
+  res.setHeader("Cache-Control", "no-store");
   clearAuthCookie(req, res);
+  console.info("[auth:logout]", {
+    hasSetCookieHeader: Boolean(res.getHeader("set-cookie")),
+  });
 
   res.status(200).json({
     success: true,
