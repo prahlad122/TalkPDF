@@ -11,28 +11,54 @@ import { prisma } from "../config/database.js";
 
 // Authentication cookie configuration
 const AUTH_COOKIE_NAME = "talkpdf_token";
+const AUTH_COOKIE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-const authCookieOptions = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-  maxAge: 24 * 60 * 60 * 1000,
-  path: "/",
-} as const;
-
-// Set authentication cookie
-function setAuthCookie(res: Response, token: string): void {
-  res.cookie(AUTH_COOKIE_NAME, token, authCookieOptions);
+function isSecureRequest(req: Request): boolean {
+  if (process.env.NODE_ENV === "production") return true;
+  if (req.secure) return true;
+  const forwardedProto = req.headers["x-forwarded-proto"];
+  if (typeof forwardedProto === "string") {
+    return forwardedProto.split(",")[0]?.trim() === "https";
+  }
+  return false;
 }
 
-// Clear authentication cookie
-function clearAuthCookie(res: Response): void {
-  res.clearCookie(AUTH_COOKIE_NAME, {
+function getSameSitePolicy(secure: boolean): "lax" | "strict" | "none" {
+  const configured = process.env.COOKIE_SAME_SITE?.trim().toLowerCase();
+  if (configured === "lax" || configured === "strict") {
+    return configured;
+  }
+  if (configured === "none" && secure) {
+    return "none";
+  }
+  // Default to "lax" for first-party cookies (same-origin proxy & local dev).
+  // Set COOKIE_SAME_SITE=none only if serving the API directly cross-site over HTTPS.
+  return "lax";
+}
+
+function getBaseCookieOptions(req: Request) {
+  const secure = isSecureRequest(req);
+  const sameSite = getSameSitePolicy(secure);
+
+  return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    secure,
+    sameSite,
     path: "/",
+  } as const;
+}
+
+// Set authentication cookie
+function setAuthCookie(req: Request, res: Response, token: string): void {
+  res.cookie(AUTH_COOKIE_NAME, token, {
+    ...getBaseCookieOptions(req),
+    maxAge: AUTH_COOKIE_MAX_AGE_MS,
   });
+}
+
+// Clear authentication cookie (must use matching attributes so browsers delete it)
+function clearAuthCookie(req: Request, res: Response): void {
+  res.clearCookie(AUTH_COOKIE_NAME, getBaseCookieOptions(req));
 }
 
 // Registration validation
@@ -81,7 +107,7 @@ export async function register(
     const result = await registerUser(validation.data);
 
     // Store JWT in an httpOnly cookie
-    setAuthCookie(res, result.token);
+    setAuthCookie(req, res, result.token);
 
     res.status(201).json({
       success: true,
@@ -144,7 +170,7 @@ export async function login(
     const result = await loginUser(validation.data);
 
     // Store JWT in an httpOnly cookie
-    setAuthCookie(res, result.token);
+    setAuthCookie(req, res, result.token);
 
     res.status(200).json({
       success: true,
@@ -176,10 +202,10 @@ export async function login(
 
 // Logout controller
 export async function logout(
-  _req: Request,
+  req: Request,
   res: Response
 ): Promise<void> {
-  clearAuthCookie(res);
+  clearAuthCookie(req, res);
 
   res.status(200).json({
     success: true,
@@ -192,6 +218,8 @@ export async function getMe(
   req: Request,
   res: Response
 ): Promise<void> {
+  res.setHeader("Cache-Control", "no-store");
+
   try {
     const userId = req.user?.userId;
 

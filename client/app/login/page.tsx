@@ -38,6 +38,16 @@ export default function LoginPage() {
         body: JSON.stringify({ email, password }),
       });
 
+      // Confirm the browser stored and sent back the session cookie before navigating.
+      try {
+        await apiRequest<AuthResponse>("/auth/me");
+      } catch {
+        setError(
+          "Sign-in succeeded, but your browser did not retain the session cookie. Please allow cookies for this site and try again."
+        );
+        return;
+      }
+
       router.replace("/");
       router.refresh();
     } catch (err) {

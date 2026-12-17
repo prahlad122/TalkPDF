@@ -1,9 +1,7 @@
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "/api").replace(/\/+$/, "");
 
-if (!API_URL) {
-  throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-}
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export class ApiError extends Error {
   status: number;
@@ -24,14 +22,18 @@ export async function apiRequest<T>(
   options: ApiOptions = {}
 ): Promise<T> {
   const { token, headers, ...requestOptions } = options;
+  const method = (requestOptions.method || "GET").toUpperCase();
+  const isStateChanging = !SAFE_METHODS.has(method);
 
   const response = await fetch(`${API_URL}${endpoint}`, {
+    cache: "no-store",
     ...requestOptions,
     credentials: "include",
     headers: {
       ...(requestOptions.body instanceof FormData
         ? {}
         : { "Content-Type": "application/json" }),
+      ...(isStateChanging ? { "X-Requested-With": "TalkPDF" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },

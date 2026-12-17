@@ -7,8 +7,15 @@ import multer from "multer";
 import cookieParser from "cookie-parser";
 import documentRoutes from "./routes/document.routes.js";
 import authRoutes from "./routes/auth.routes.js";
+import {
+  csrfProtection,
+  getAllowedOrigins,
+} from "./middleware/csrf.middleware.js";
 
 const app = express();
+
+// Trust the first reverse proxy (e.g. Render) so req.secure and req.protocol are accurate.
+app.set("trust proxy", 1);
 
 // Security middleware
 app.use(helmet());
@@ -16,8 +23,24 @@ app.use(helmet());
 // CORS configuration
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "http://localhost:3000",
+    origin(origin, callback) {
+      // Allow requests without an Origin header (same-origin, server-to-server, curl).
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+
+      const normalized = origin.replace(/\/+$/, "");
+      if (getAllowedOrigins().includes(normalized)) {
+        callback(null, true);
+        return;
+      }
+
+      callback(null, false);
+    },
     credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
   })
 );
 
@@ -25,6 +48,7 @@ app.use(
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+app.use(csrfProtection);
 // HTTP request logging
 app.use(morgan("dev"));
 

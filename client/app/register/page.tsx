@@ -50,6 +50,16 @@ export default function RegisterPage() {
         body: JSON.stringify({ email, password }),
       });
 
+      // Confirm the browser stored and sent back the session cookie before navigating.
+      try {
+        await apiRequest<AuthResponse>("/auth/me");
+      } catch {
+        setError(
+          "Account created, but your browser did not retain the session cookie. Please allow cookies for this site and sign in again."
+        );
+        return;
+      }
+
       router.replace("/");
       router.refresh();
     } catch (err) {
